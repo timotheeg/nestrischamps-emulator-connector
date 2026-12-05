@@ -14,10 +14,10 @@ require("nestrischamps.emus." .. currentEmulator)
 print("Detected " .. currentEmulator .. " emulator.")
 
 
+require "nestrischamps.util"
 require "nestrischamps.variables"
 require "nestrischamps.lib.websocket"
 require "nestrischamps.getters"
-require "nestrischamps.util"
 local frameManager = require "nestrischamps.frameManager"
 local socket = require "socket.core"
 
@@ -78,15 +78,15 @@ function loop()
 
         if gameModeState ~= 7 then
             if waitingForNewGameReset then
-                -- Wait for score/lines reset to complete before assigning new gameid
-                if getLines() ~= 0 or getScore() ~= 0 then
+                -- Wait for gameplay to start and score reset to complete before assigning new gameid
+                if gameModeState ~= 2 or getScore() ~= 0 then
                     previousGameMode = gameMode
                     return
                 end
                 gameNo = gameNo + 1
                 waitingForNewGameReset = false
                 print("Started game #" .. gameNo)
-            elseif gameNo == 0 or previousGameMode ~= 4 then
+            elseif (gameNo == 0 or previousGameMode ~= 4) and gameModeState == 2 then
                 gameNo = gameNo + 1
                 print("Started game #" .. gameNo)
             end

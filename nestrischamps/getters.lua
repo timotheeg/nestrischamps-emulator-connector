@@ -1,16 +1,37 @@
+local function readByteRangeString(address, length)
+    if memory.readbyterange then
+        local raw = memory.readbyterange(address, length)
+        if type(raw) == "string" then
+            return raw
+        elseif type(raw) == "table" then
+            local chars = {}
+            local offset = (raw[0] ~= nil) and 0 or 1
+            for i = 0, length - 1 do
+                chars[i + 1] = string.char((raw[i + offset] or 0) % 256)
+            end
+            return table.concat(chars)
+        end
+    end
+    local chars = {}
+    for i = 0, length - 1 do
+        chars[i + 1] = string.char((memory.readbyte(address + i) or 0) % 256)
+    end
+    return table.concat(chars)
+end
+
 local function bcdByte(b)
     return math.floor(b / 16) * 10 + (b % 16)
 end
 
 function isTetrisGym()
-    return memory.readbyterange(0x075B, 5) == "T-GYM"
+    return readByteRangeString(0x075B, 5) == "T-GYM"
 end
 
 function getPieceState() -- playState: current piece state (active, lock, clear animation, spawn, curtain, etc.)
     return memory.readbyte(0x0048)
 end
 
-function getGameState() -- gameMode: menu/demo/gameplay/etc. (4 = gameplay)
+function getGameMode() -- gameMode: menu/demo/gameplay/etc. (4 = gameplay)
     return memory.readbyte(0x00C0)
 end
 
@@ -22,8 +43,11 @@ function getFrameCounter() -- 16-bit NES frame counter ($00B1..$00B2 LE)
     return memory.readbyte(0x00B1) + memory.readbyte(0x00B2) * 256
 end
 
-function getScore()
-    if isTetrisGym() then
+function getScore(gym)
+    if gym == nil then
+        gym = isTetrisGym()
+    end
+    if gym then
         -- 4-byte BCD score ($000C..$000F), shared by TetrisGYM v5 and v6
         local b1 = bcdByte(memory.readbyte(0x000C))
         local b2 = bcdByte(memory.readbyte(0x000D))
@@ -53,14 +77,8 @@ function getNextPiece()
     return PIECETABLE[memory.readbyte(0x00BF) + 1] or 7
 end
 
-function getBlock(x, y)
-    local address = 0x400 + (x - 1) + (y - 1) * 10
-    local block = memory.readbyte(address)
-    return PLAYFIELDGRAPHICTABLE[block] or "01"
-end
-
 function getRawPlayfield()
-    return memory.readbyterange(0x0400, 200)
+    return readByteRangeString(0x0400, 200)
 end
 
 function getCurrentPosition()
@@ -71,15 +89,6 @@ end
 
 function getCurrentPiece()
     return memory.readbyte(0x0042)
-end
-
-function getCurPiece()
-    local curPiece = getCurrentPiece()
-    local pieceID = PIECETABLE[curPiece + 1]
-    if pieceID == nil then
-        pieceID = 7 -- 7 is 0b111 which represents null
-    end
-    return pieceID
 end
 
 function getInstantDas()
@@ -94,15 +103,21 @@ function getNoNextPiece()
     return memory.readbyte(0x00DF) ~= 0 -- hideNextPiece
 end
 
-function getIsInvisible()
-    if isTetrisGym() then
+function getIsInvisible(gym)
+    if gym == nil then
+        gym = isTetrisGym()
+    end
+    if gym then
         return memory.readbyte(0x063B) ~= 0 -- invisibleFlag
     end
     return false
 end
 
-function getIsPal()
-    if isTetrisGym() then
+function getIsPal(gym)
+    if gym == nil then
+        gym = isTetrisGym()
+    end
+    if gym then
         return memory.readbyte(0x0789) ~= 0 -- palFlag
     end
     return false
@@ -117,28 +132,6 @@ function getRawCompletedRows()
     }
 end
 
-function getLinesBeingCleared()
-    local linesBeingCleared = {}
-    for i = 0, 3 do
-        local num = memory.readbyte(0x004A + i)
-        if num ~= 0 then
-            table.insert(linesBeingCleared, num + 1)
-        end
-    end
-    return linesBeingCleared
-end
-
 function getLineClearAnimation()
     return memory.readbyte(0x0052) -- rowY / completedRowXClear
-end
-
-function getCurtainAnimation()
-    return memory.readbyte(0x0058)
-end
-
-function getPieceStatistic(pieceNum)
-    local address = 0x03F0 + (pieceNum - 1) * 2
-    local statisticLeft = bcdByte(memory.readbyte(address + 1))
-    local statisticRight = bcdByte(memory.readbyte(address))
-    return statisticLeft * 100 + statisticRight
 end

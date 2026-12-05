@@ -98,11 +98,17 @@ function makeV5Frame(f)
 
     local b17 = (f.level or 0) % 256
 
-    local autoRepeatX = (f.autoRepeatX or 31) % 32
+    local autoRepeatX = f.autoRepeatX
+    if autoRepeatX == nil or autoRepeatX < 0 or autoRepeatX > 30 then
+        autoRepeatX = 31
+    end
     local preview = (f.preview or 7) % 8
     local b18 = autoRepeatX * 8 + preview
 
-    local orientation = (f.tetriminoOrientation or 0x13) % 32
+    local orientation = f.tetriminoOrientation
+    if orientation == nil or orientation < 0 or orientation > 19 then
+        orientation = 19
+    end
     local clearX = (f.completedRowXClear or 0) % 8
     local b19 = orientation * 8 + clearX
 
