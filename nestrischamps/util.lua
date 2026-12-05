@@ -2,6 +2,7 @@ local TILE_TO_CODE = {}
 for i = 0, 255 do
     TILE_TO_CODE[i] = 0
 end
+TILE_TO_CODE[0x4F] = 1 -- curtain
 TILE_TO_CODE[0x7B] = 1
 TILE_TO_CODE[0x7D] = 2
 TILE_TO_CODE[0x7C] = 3
