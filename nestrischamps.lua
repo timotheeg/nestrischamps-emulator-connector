@@ -45,6 +45,13 @@ function connect(url, secret) -- called by the emu plugin file
         error()
     else
         print("Connected successfully!")
+        conn.msghandler = function(wsconn, opcode, data)
+            if opcode == false then
+                log("WebSocket closed/error: " .. tostring(data))
+            elseif opcode == 1 then
+                log("Received message: " .. tostring(data))
+            end
+        end
 
         if emu.registerexit then
             emu.registerexit(function()
@@ -56,18 +63,45 @@ function connect(url, secret) -- called by the emu plugin file
 end
 
 local HEARTBEAT_INTERVAL_MS = 1000
+local RECEIVE_INTERVAL_MS = 1000
+local MAX_RECEIVE_CHUNKS_PER_TICK = 8
 local startTime = socket.gettime() * 1000
 local lastSentTime = -HEARTBEAT_INTERVAL_MS
+local lastReceiveTime = -RECEIVE_INTERVAL_MS
 local lastDedupKey = nil
 local gameNo = 0
 local waitingForNewGameReset = false
 local previousGameMode = -1
+
+local function flushIncoming()
+    if not conn then
+        return
+    end
+    for _ = 1, MAX_RECEIVE_CHUNKS_PER_TICK do
+        local more, err = wsreceive(conn)
+        if more == nil or conn.closing then
+            local reason = (more == nil and err) or "closed"
+            print("Disconnected from server: " .. tostring(reason))
+            wsclose(conn)
+            conn = nil
+            return
+        end
+        if not more then
+            return
+        end
+    end
+end
 
 function loop()
     local gameMode = getGameMode()
     local gameModeState = getGameModeState()
     local now = socket.gettime() * 1000
     local ms = math.max(0, math.floor(now - startTime))
+
+    if conn and (now - lastReceiveTime) >= RECEIVE_INTERVAL_MS then
+        flushIncoming()
+        lastReceiveTime = now
+    end
 
     if gameMode == 4 then
         if gameModeState <= 1 then
@@ -107,7 +141,13 @@ function loop()
     local heartbeatDue = (now - lastSentTime) >= HEARTBEAT_INTERVAL_MS
 
     if dedupChanged or heartbeatDue then
-        wssend(conn, 2, frameManager.frame)
+        local ok, sendErr = wssend(conn, 2, frameManager.frame)
+        if not ok then
+            print("Disconnected from server: " .. tostring(sendErr or "send failed"))
+            wsclose(conn)
+            conn = nil
+            return
+        end
         lastDedupKey = frameManager.dedupKey
         lastSentTime = now
         if dedupChanged then
